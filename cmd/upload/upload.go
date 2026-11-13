@@ -16,7 +16,18 @@ import (
 var Cmd = &cobra.Command{
 	Use:   "upload <file>",
 	Short: "Upload file to S3",
-	Args:  cobra.ExactArgs(1),
+	Long: `Upload file to S3
+
+Credentials are read from Vault (secret/data/slu/upload) and can be
+overridden by environment variables:
+
+  SLU_UPLOAD_ACCESS_KEY   S3 access key (required)
+  SLU_UPLOAD_SECRET_KEY   S3 secret key (required)
+  SLU_UPLOAD_REGION       S3 region (region or endpoint is required)
+  SLU_UPLOAD_ENDPOINT     S3 endpoint (region or endpoint is required)
+  SLU_UPLOAD_BUCKET_NAME  S3 bucket name (required)
+`,
+	Args: cobra.ExactArgs(1),
 	Run: func(c *cobra.Command, args []string) {
 		filePath := args[0]
 		f, err := os.Open(filePath)
