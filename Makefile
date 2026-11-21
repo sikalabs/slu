@@ -22,3 +22,6 @@ endif
 release:
 	goreleaser
 	rm -rf ./dist
+
+add-to-bin:
+	ln -sf `pwd`/slu ~/bin/slu
