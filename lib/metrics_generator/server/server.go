@@ -51,6 +51,18 @@ var promTemperatureCelsius = prometheus.NewGauge(prometheus.GaugeOpts{
 	Help:      "Temperature in degrees Celsius (sine wave with noise)",
 })
 
+var promDiskSizeBytes = prometheus.NewGauge(prometheus.GaugeOpts{
+	Namespace: "example",
+	Name:      "disk_size_bytes",
+	Help:      "Disk size in bytes",
+})
+
+var promDiskUsageBytes = prometheus.NewGauge(prometheus.GaugeOpts{
+	Namespace: "example",
+	Name:      "disk_usage_bytes",
+	Help:      "Disk usage in bytes (grows until full, then resets)",
+})
+
 type ServerStateMetrics struct {
 	StatusCode            int     `yaml:"StatusCode"`
 	Path                  string  `yaml:"Path"`
@@ -132,10 +144,33 @@ func runTemperatureCelsius() {
 	}
 }
 
+// runDiskUsage simulates a disk which fills up from 40 % to 100 % in about
+// 2 hours, then it is cleaned up back to 40 % and starts filling again
+func runDiskUsage() {
+	diskSize := float64(100 << 30) // 100 GiB
+	resetUsage := diskSize * 0.4
+	fillDuration := 2 * time.Hour
+	avgGrowthPerSecond := (diskSize - resetUsage) / fillDuration.Seconds()
+
+	promDiskSizeBytes.Set(diskSize)
+	diskUsage := resetUsage
+	for {
+		// random growth between 0 and 2x the average
+		diskUsage += avgGrowthPerSecond * rand.Float64() * 2
+		if diskUsage >= diskSize {
+			diskUsage = resetUsage
+		}
+		promDiskUsageBytes.Set(diskUsage)
+		time.Sleep(time.Second)
+	}
+}
+
 func Server(addr string, config ServerConfig) {
 	prometheus.MustRegister(promRequestDurationSeconds)
 	prometheus.MustRegister(promQueueLength)
 	prometheus.MustRegister(promTemperatureCelsius)
+	prometheus.MustRegister(promDiskSizeBytes)
+	prometheus.MustRegister(promDiskUsageBytes)
 	prometheus.MustRegister(promInfo)
 	promInfo.Set(1)
 
@@ -159,6 +194,7 @@ func Server(addr string, config ServerConfig) {
 	go runMetrics()
 	go runQueueLength()
 	go runTemperatureCelsius()
+	go runDiskUsage()
 
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
