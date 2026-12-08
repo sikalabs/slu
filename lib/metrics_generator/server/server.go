@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"math/rand"
 	"net"
 	"net/http"
@@ -37,6 +38,18 @@ var promRequestDurationSeconds = prometheus.NewHistogramVec(
 	},
 	[]string{"status_code", "path", "method"},
 )
+
+var promQueueLength = prometheus.NewGauge(prometheus.GaugeOpts{
+	Namespace: "example",
+	Name:      "queue_length",
+	Help:      "Number of items in the queue (random walk)",
+})
+
+var promTemperatureCelsius = prometheus.NewGauge(prometheus.GaugeOpts{
+	Namespace: "example",
+	Name:      "temperature_celsius",
+	Help:      "Temperature in degrees Celsius (sine wave with noise)",
+})
 
 type ServerStateMetrics struct {
 	StatusCode            int     `yaml:"StatusCode"`
@@ -90,8 +103,39 @@ func runMetrics() {
 	}
 }
 
+// runQueueLength simulates a queue length as a random walk between 0 and 100
+func runQueueLength() {
+	queueLength := 20
+	for {
+		queueLength += rand.Intn(11) - 5
+		if queueLength < 0 {
+			queueLength = 0
+		}
+		if queueLength > 100 {
+			queueLength = 100
+		}
+		promQueueLength.Set(float64(queueLength))
+		time.Sleep(time.Second)
+	}
+}
+
+// runTemperatureCelsius simulates a temperature oscillating around 22 °C
+// with an amplitude of 3 °C, a period of 10 minutes and a small noise
+func runTemperatureCelsius() {
+	start := time.Now()
+	period := 10 * time.Minute
+	for {
+		phase := 2 * math.Pi * time.Since(start).Seconds() / period.Seconds()
+		noise := rand.Float64()*0.6 - 0.3
+		promTemperatureCelsius.Set(22 + 3*math.Sin(phase) + noise)
+		time.Sleep(time.Second)
+	}
+}
+
 func Server(addr string, config ServerConfig) {
 	prometheus.MustRegister(promRequestDurationSeconds)
+	prometheus.MustRegister(promQueueLength)
+	prometheus.MustRegister(promTemperatureCelsius)
 	prometheus.MustRegister(promInfo)
 	promInfo.Set(1)
 
@@ -113,6 +157,8 @@ func Server(addr string, config ServerConfig) {
 	}
 
 	go runMetrics()
+	go runQueueLength()
+	go runTemperatureCelsius()
 
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
