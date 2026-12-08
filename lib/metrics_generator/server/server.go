@@ -24,7 +24,7 @@ var promInfo = prometheus.NewGauge(prometheus.GaugeOpts{
 	ConstLabels: prometheus.Labels{
 		"version": version.Version,
 		"cmd0":    "slu",
-		"cmd1":    "promdemo",
+		"cmd1":    "metrics-generator",
 	},
 })
 
@@ -103,7 +103,7 @@ func Server(addr string, config ServerConfig) {
 		json.NewEncoder(w).Encode(map[string]string{
 			"_version": version.Version,
 			"cmd0":     "slu",
-			"cmd1":     "promdemo",
+			"cmd1":     "metrics-generator",
 			"metrics":  "/metrics",
 		})
 	})
