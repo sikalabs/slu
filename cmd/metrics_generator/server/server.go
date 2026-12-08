@@ -16,7 +16,7 @@ var FlagConfigFilePath string
 
 var Cmd = &cobra.Command{
 	Use:     "server",
-	Short:   "Run Prometheus Demo Server",
+	Short:   "Run Prometheus Metrics Generator Server",
 	Aliases: []string{"s"},
 	Args:    cobra.NoArgs,
 	Run: func(c *cobra.Command, args []string) {
