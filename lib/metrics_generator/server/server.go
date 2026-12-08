@@ -39,6 +39,16 @@ var promRequestDurationSeconds = prometheus.NewHistogramVec(
 	[]string{"status_code", "path", "method"},
 )
 
+var promResponseSizeBytes = prometheus.NewSummaryVec(
+	prometheus.SummaryOpts{
+		Namespace:  "example",
+		Name:       "response_size_bytes",
+		Help:       "Response size in bytes",
+		Objectives: map[float64]float64{0.5: 0.05, 0.9: 0.01, 0.99: 0.001},
+	},
+	[]string{"status_code", "path", "method"},
+)
+
 var promQueueLength = prometheus.NewGauge(prometheus.GaugeOpts{
 	Namespace: "example",
 	Name:      "queue_length",
@@ -71,6 +81,9 @@ type ServerStateMetrics struct {
 	DurationDeviationPerc int     `yaml:"DurationDeviationPerc"`
 	Rate                  int     `yaml:"Rate"`
 	RateDeviationPerc     int     `yaml:"RateDeviationPerc"`
+	// ResponseSize in bytes, defaults to defaultResponseSize if not set
+	ResponseSize              float64 `yaml:"ResponseSize"`
+	ResponseSizeDeviationPerc int     `yaml:"ResponseSizeDeviationPerc"`
 }
 
 type ServerState struct {
@@ -82,6 +95,9 @@ type ServerConfig struct {
 }
 
 var State ServerState
+
+const defaultResponseSize = 1024
+const defaultResponseSizeDeviationPerc = 50
 
 func getSleepTime(rate int) time.Duration {
 	return time.Duration(time.Duration(1000./float64(rate)) * time.Millisecond)
@@ -100,6 +116,12 @@ func runMetrics() {
 	for {
 		for _, metric := range State.Metrics {
 			go func(m ServerStateMetrics) {
+				responseSize := m.ResponseSize
+				responseSizeDeviationPerc := m.ResponseSizeDeviationPerc
+				if responseSize == 0 {
+					responseSize = defaultResponseSize
+					responseSizeDeviationPerc = defaultResponseSizeDeviationPerc
+				}
 				rate := int(addDeviationPerc(float64(window*m.Rate), m.RateDeviationPerc))
 				for i := 0; i < rate; i++ {
 					promRequestDurationSeconds.WithLabelValues(
@@ -107,6 +129,11 @@ func runMetrics() {
 						m.Path,
 						m.Method,
 					).Observe(addDeviationPerc(m.Duration, m.DurationDeviationPerc))
+					promResponseSizeBytes.WithLabelValues(
+						strconv.Itoa(m.StatusCode),
+						m.Path,
+						m.Method,
+					).Observe(addDeviationPerc(responseSize, responseSizeDeviationPerc))
 					time.Sleep(getSleepTime(m.Rate))
 				}
 			}(metric)
@@ -167,6 +194,7 @@ func runDiskUsage() {
 
 func Server(addr string, config ServerConfig) {
 	prometheus.MustRegister(promRequestDurationSeconds)
+	prometheus.MustRegister(promResponseSizeBytes)
 	prometheus.MustRegister(promQueueLength)
 	prometheus.MustRegister(promTemperatureCelsius)
 	prometheus.MustRegister(promDiskSizeBytes)
@@ -223,40 +251,48 @@ func ServerWithDefaultConfig(addr string) {
 	config := ServerConfig{
 		Metrics: []ServerStateMetrics{
 			{
-				StatusCode:            200,
-				Path:                  "/foo",
-				Method:                "GET",
-				Duration:              0.3,
-				DurationDeviationPerc: 10,
-				Rate:                  10,
-				RateDeviationPerc:     20,
+				StatusCode:                200,
+				Path:                      "/foo",
+				Method:                    "GET",
+				Duration:                  0.3,
+				DurationDeviationPerc:     10,
+				Rate:                      10,
+				RateDeviationPerc:         20,
+				ResponseSize:              2048,
+				ResponseSizeDeviationPerc: 50,
 			},
 			{
-				StatusCode:            200,
-				Path:                  "/bar",
-				Method:                "GET",
-				Duration:              0.1,
-				DurationDeviationPerc: 10,
-				Rate:                  20,
-				RateDeviationPerc:     40,
+				StatusCode:                200,
+				Path:                      "/bar",
+				Method:                    "GET",
+				Duration:                  0.1,
+				DurationDeviationPerc:     10,
+				Rate:                      20,
+				RateDeviationPerc:         40,
+				ResponseSize:              512,
+				ResponseSizeDeviationPerc: 50,
 			},
 			{
-				StatusCode:            200,
-				Path:                  "/baz",
-				Method:                "GET",
-				Duration:              0.7,
-				DurationDeviationPerc: 10,
-				Rate:                  11,
-				RateDeviationPerc:     10,
+				StatusCode:                200,
+				Path:                      "/baz",
+				Method:                    "GET",
+				Duration:                  0.7,
+				DurationDeviationPerc:     10,
+				Rate:                      11,
+				RateDeviationPerc:         10,
+				ResponseSize:              16384,
+				ResponseSizeDeviationPerc: 80,
 			},
 			{
-				StatusCode:            502,
-				Path:                  "/baz",
-				Method:                "GET",
-				Duration:              0.01,
-				DurationDeviationPerc: 10,
-				Rate:                  1,
-				RateDeviationPerc:     10,
+				StatusCode:                502,
+				Path:                      "/baz",
+				Method:                    "GET",
+				Duration:                  0.01,
+				DurationDeviationPerc:     10,
+				Rate:                      1,
+				RateDeviationPerc:         10,
+				ResponseSize:              150,
+				ResponseSizeDeviationPerc: 10,
 			},
 		},
 	}
