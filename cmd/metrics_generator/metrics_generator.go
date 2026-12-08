@@ -1,4 +1,4 @@
-package promdemo
+package metrics_generator
 
 import (
 	"github.com/sikalabs/slu/cmd/root"
