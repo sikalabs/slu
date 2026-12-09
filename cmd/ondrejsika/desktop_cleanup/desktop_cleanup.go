@@ -85,6 +85,7 @@ var Cmd = &cobra.Command{
 		}
 		registerRm("Library/Caches/goimports")
 		registerRm("Library/Caches/lima")
+		registerRm(".docker/scout/sbom")
 		if FlagVirtualEnvs {
 			registerRm(".local/share/virtualenvs/*")
 		}
