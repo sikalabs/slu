@@ -9,6 +9,7 @@ import (
 	"github.com/sikalabs/slu/utils/k8s"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
@@ -119,6 +120,12 @@ func ArgoCDGetDomain(namespace string) (string, error) {
 		return rule.Host, nil
 	}
 
+	// Try Gateway API HTTPRoute
+	domain, err := getHTTPRouteDomain(namespace)
+	if err == nil {
+		return domain, nil
+	}
+
 	// If argocd namespace fails and we're using default namespace, try openshift-gitops route
 	if namespace == "argocd" {
 		domain, err := getOpenShiftGitOpsDomain()
@@ -128,6 +135,54 @@ func ArgoCDGetDomain(namespace string) (string, error) {
 	}
 
 	return "", fmt.Errorf("could not find ArgoCD in namespace '%s' or OpenShift GitOps in namespace 'openshift-gitops'", namespace)
+}
+
+var httpRouteGVR = schema.GroupVersionResource{
+	Group:    "gateway.networking.k8s.io",
+	Version:  "v1",
+	Resource: "httproutes",
+}
+
+// getHTTPRouteDomain returns the first hostname of an HTTPRoute in the
+// namespace, preferring routes named argocd-server or argocd.
+func getHTTPRouteDomain(namespace string) (string, error) {
+	restconfig, err := kubeRestConfig()
+	if err != nil {
+		return "", err
+	}
+	dynamicClient, err := dynamic.NewForConfig(restconfig)
+	if err != nil {
+		return "", err
+	}
+	routes, err := dynamicClient.Resource(httpRouteGVR).Namespace(namespace).List(
+		context.TODO(),
+		metav1.ListOptions{},
+	)
+	if err != nil {
+		return "", err
+	}
+
+	hosts := map[string]string{}
+	first := ""
+	for _, route := range routes.Items {
+		hostnames, _, _ := unstructured.NestedStringSlice(route.Object, "spec", "hostnames")
+		if len(hostnames) == 0 {
+			continue
+		}
+		hosts[route.GetName()] = hostnames[0]
+		if first == "" {
+			first = hostnames[0]
+		}
+	}
+	for _, name := range []string{"argocd-server", "argocd"} {
+		if host, ok := hosts[name]; ok {
+			return host, nil
+		}
+	}
+	if first != "" {
+		return first, nil
+	}
+	return "", fmt.Errorf("no HTTPRoute with hostnames found in namespace '%s'", namespace)
 }
 
 func getOpenShiftGitOpsDomain() (string, error) {
