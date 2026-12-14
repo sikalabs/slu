@@ -25,6 +25,12 @@ Install latest version of **slu**. See [install.sh](./install.sh)
 curl -fsSL https://raw.githubusercontent.com/sikalabs/slu/master/install.sh | sudo sh
 ```
 
+### Linux ARM64
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sikalabs/slu/master/install.sh | sudo ARCH=arm64 sh
+```
+
 For upgrade of **slu** just run
 
 ```bash
