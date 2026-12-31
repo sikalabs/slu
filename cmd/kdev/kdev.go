@@ -73,7 +73,7 @@ var Cmd = &cobra.Command{
 		}
 
 		if !FlagDetached {
-			kubectlRunArgs = append(kubectlRunArgs, "--rm", "-ti")
+			kubectlRunArgs = append(kubectlRunArgs, "--rm", "-ti", "--pod-running-timeout=5m")
 		}
 
 		if FlagNode != "" || FlagNoRoot {
